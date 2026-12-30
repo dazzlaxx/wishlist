@@ -173,7 +173,25 @@ async function editPage(id, userId) {
   const [il, image] = field("…или ссылка на картинку", { inputMode: "url" });
   const submit = el("button", { type: "submit", textContent: "Добавить подарок 🎁" });
   const cancel = el("button", { type: "button", className: "ghost", textContent: "Отменить изменения", hidden: true, onclick: reload });
-  const giftForm = el("form", {}, ul, nl, pl, ml, fl, il, submit, cancel);
+  // автозагрузка по ссылке: заполняет только пустые поля
+  const fill = el("button", { type: "button", className: "ghost", textContent: "Заполнить по ссылке ✨" });
+  fill.onclick = async () => {
+    const link = safeUrl(url.value);
+    if (!link) return toast("Сначала вставьте ссылку 🔗");
+    fill.disabled = true;
+    fill.textContent = "Ищу… ⏳";
+    const { data, error } = await db.functions.invoke("preview", { body: { url: link } });
+    fill.disabled = false;
+    fill.textContent = "Заполнить по ссылке ✨";
+    if (error) return toast("Автозагрузка недоступна: проверьте функцию preview в Supabase");
+    if (safeUrl(url.value) !== link) return; // пока искали, ссылку поменяли
+    if (!name.value) name.value = data.title;
+    if (!price.value) price.value = data.price;
+    if (!image.value) image.value = data.image;
+    toast(data.title && data.image ? "Заполнено, проверьте поля ✅" : "Этот сайт не отдал все данные, допишите вручную ✍️");
+  };
+  url.addEventListener("paste", () => setTimeout(() => { if (!name.value) fill.click(); }));
+  const giftForm = el("form", {}, ul, fill, nl, pl, ml, fl, il, submit, cancel);
   onSubmit(giftForm, async () => {
     let imageUrl = safeUrl(image.value);
     const photo = file.files[0];
