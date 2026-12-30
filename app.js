@@ -79,7 +79,26 @@ function giftCard(gift, index, ...actions) {
   return card;
 }
 
-async function uploadPhoto(photo, userId) {
+// Фото с телефона часто весят много: уменьшаем до 1600 px перед загрузкой
+async function shrink(photo) {
+  if (photo.type === "image/gif") return photo;
+  try {
+    const bitmap = await createImageBitmap(photo);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && photo.size < 1024 * 1024) return photo;
+    const canvas = el("canvas", { width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.85));
+    return blob || photo;
+  } catch {
+    return photo;
+  }
+}
+async function uploadPhoto(original, userId) {
+  const photo = await shrink(original);
   if (photo.size > 5 * 1024 * 1024) { toast("Фото больше 5 МБ 🙈"); return null; }
   const path = `${userId}/${crypto.randomUUID()}`;
   await run(db.storage.from("photos").upload(path, photo, { contentType: photo.type }));
@@ -171,6 +190,31 @@ async function editPage(id, userId) {
   const [ml, note] = field("Комментарий: размер, цвет…", { maxLength: 500 });
   const [fl, file] = field("Фото с устройства (до 5 МБ)", { type: "file", accept: "image/jpeg,image/png,image/webp,image/gif" });
   const [il, image] = field("…или ссылка на картинку", { inputMode: "url" });
+  // картинка из буфера обмена (на телефоне: «Скопировать изображение» → «Вставить картинку»)
+  let pasted = null;
+  const paste = el("button", { type: "button", className: "ghost", textContent: "Вставить картинку 📋" });
+  const preview = el("img", { className: "preview", alt: "Выбранная картинка", hidden: true });
+  const showPreview = (blob) => {
+    if (preview.src) URL.revokeObjectURL(preview.src);
+    preview.src = URL.createObjectURL(blob);
+    preview.hidden = false;
+  };
+  paste.onclick = async () => {
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((t) => t.startsWith("image/"));
+        if (!type) continue;
+        pasted = await item.getType(type);
+        file.value = "";
+        image.value = "";
+        return showPreview(pasted);
+      }
+      toast("В буфере нет картинки. Сначала скопируйте её 🖼️");
+    } catch {
+      toast("Не получилось вставить. Сделайте скриншот и выберите его в «Фото с устройства»");
+    }
+  };
+  file.onchange = () => { pasted = null; if (file.files[0]) showPreview(file.files[0]); };
   const submit = el("button", { type: "submit", textContent: "Добавить подарок 🎁" });
   const cancel = el("button", { type: "button", className: "ghost", textContent: "Отменить изменения", hidden: true, onclick: reload });
   // автозагрузка по ссылке: заполняет только пустые поля
@@ -191,10 +235,10 @@ async function editPage(id, userId) {
     toast(data.title && data.image ? "Заполнено, проверьте поля ✅" : "Этот сайт не отдал все данные, допишите вручную ✍️");
   };
   url.addEventListener("paste", () => setTimeout(() => { if (!name.value) fill.click(); }));
-  const giftForm = el("form", {}, ul, fill, nl, pl, ml, fl, il, submit, cancel);
+  const giftForm = el("form", {}, ul, fill, nl, pl, ml, fl, paste, preview, il, submit, cancel);
   onSubmit(giftForm, async () => {
     let imageUrl = safeUrl(image.value);
-    const photo = file.files[0];
+    const photo = pasted || file.files[0];
     if (photo) {
       imageUrl = await uploadPhoto(photo, userId);
       if (imageUrl === null) return;

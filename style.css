@@ -70,3 +70,30 @@ button:disabled { opacity: .55; cursor: default; transform: none; }
 .btn.file { display: inline-block; position: relative; color: var(--ink); font-size: 1rem; }
 .file-hidden { position: absolute; inset: 0; opacity: 0; cursor: pointer; padding: 0; }
 .file:focus-within { outline: 3px solid var(--accent); }
+
+/* шрифт полей не меньше 16px, иначе iPhone увеличивает страницу при вводе */
+input, textarea, select { font-size: 16px; }
+input[type="file"] { min-width: 0; }
+button, .btn { min-height: 44px; touch-action: manipulation; }
+.preview { max-width: 100%; max-height: 220px; justify-self: center; border-radius: 16px; }
+
+@media (hover: none) {
+  .card:hover { transform: none; box-shadow: 0 8px 28px #26354a14; }
+  button:hover, .btn:hover { transform: none; filter: none; }
+}
+
+@media (max-width: 600px) {
+  header { padding: 14px; padding-top: max(14px, env(safe-area-inset-top)); }
+  main { padding: 4px 14px calc(48px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 1.6rem; }
+  .panel { padding: 16px; }
+  .narrow { margin: 16px auto; }
+  .grid { gap: 16px; }
+  .row > .btn, .row > button { flex: 1 1 auto; }
+  .body .row > .btn, .body .row > button { flex: 1 1 auto; }
+  .body .row > .btn { flex-basis: 100%; }
+  .list li { flex-wrap: wrap; }
+  .list li > span { flex: 1 1 100%; }
+  .list li > .row { margin-left: auto; }
+  #toast { bottom: calc(16px + env(safe-area-inset-bottom)); }
+}
